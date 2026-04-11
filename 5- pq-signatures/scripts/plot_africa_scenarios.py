@@ -360,7 +360,7 @@ def main():
     os.makedirs(out_dir, exist_ok=True)
 
     print(f"\n{'='*60}")
-    print("Génération Fig6–9 — Conditions africaines (v2 corrigée)")
+    print("Génération Fig6–9 — Conditions africaines")
     print(f"Données : {args.data_dir}")
     print(f"Sorties : {out_dir}")
     print(f"{'='*60}\n")
