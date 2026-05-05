@@ -23,7 +23,7 @@ if [ -z "$USE_TLS" ]; then
     USE_TLS="true"
 fi 
 
-INTERFAZ="lo"
+INTERFAZ="eth0"
 
 
 echo "Applying netem rules to $INTERFAZ..."

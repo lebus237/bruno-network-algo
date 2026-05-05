@@ -1,83 +1,83 @@
 ```markdown
-# ML-DSA × ML-KEM × HQC — TLS/QUIC Handshake Performance
+# ML-DSA × ML-KEM × HQC — Performance des Handshakes TLS/QUIC
 
-> First systematic study of ML-DSA (FIPS 204) with ML-KEM and HQC in TLS 1.3/QUIC under constrained network conditions 
-> 624,000 handshakes | 500 runs/combination | 4 scenarios calibrated from real measurements in Yaoundé, Cameroon
+> Première étude systématique de ML-DSA (FIPS 204) avec ML-KEM et HQC dans TLS 1.3/QUIC sous des conditions réseau contraintes 
+> 624 000 handshakes | 500 exécutions/combinaison | 4 scénarios calibrés à partir de mesures réelles à Yaoundé, Cameroun
 
-"Impact of Post-Quantum ML-DSA Signatures on TLS 1.3 and QUIC Handshake Performance under Constrained Network Conditions"
-
----
-
-## What This Project Does
-
-We benchmark **ML-DSA** (NIST's new post-quantum signature) combined with **ML-KEM** and **HQC** (two different KEM families) in TLS 1.3 and QUIC under realistic African network conditions.
-
-**Key findings:**
-- ✅ ML-DSA is **16–77% faster** than classical signatures in TLS under ideal conditions (AVX2)
-- ❌ This advantage **reverses beyond 35 ms RTT** (penalties up to +131% in QUIC)
-- 🔄 **TLS becomes faster than QUIC** at 35 ms/2% loss when using ML-DSA
-- 💥 **ML-DSA87+HQC256 reaches 18,595 ms** under Gilbert-Elliott unstable (193× ideal)
+"Impact des Signatures Post-Quantiques ML-DSA sur la Performance des Handshakes TLS 1.3 et QUIC sous des Conditions Réseau Contraintes"
 
 ---
 
-## Quick Start (5 minutes)
+## Ce que fait ce Projet
+
+Nous évaluons **ML-DSA** (la nouvelle signature post-quantique du NIST) combinée avec **ML-KEM** et **HQC** (deux familles KEM différentes) dans TLS 1.3 et QUIC sous des conditions réseau africaines réalistes.
+
+**Résultats clés :**
+- ✅ ML-DSA est **16–77% plus rapide** que les signatures classiques en TLS dans des conditions idéales (AVX2)
+- ❌ Cet avantage **s'inverse au-delà de 35 ms RTT** (pénalités jusqu'à +131% en QUIC)
+- 🔄 **TLS devient plus rapide que QUIC** à 35 ms/2% de perte avec ML-DSA
+- 💥 **ML-DSA87+HQC256 atteint 18 595 ms** sous Gilbert-Elliott instable (193× l'idéal)
+
+---
+
+## Démarrage Rapide (5 minutes)
 
 ```bash
-# 1. Clone
+# 1. Clonage
 git clone https://github.com/TOLOKOUM/mldsa-mlkem-hqc-tls-quic-performance.git
 cd mldsa-mlkem-hqc-tls-quic-performance
 
-# 2. Build Docker image
+# 2. Construction de l'image Docker
 cd 0-docker && docker build -t uma-tls-quic-pq-34 . && cd ..
 
 ```
 ---
 
-## Project Structure
+## Structure du Projet
 
 ```
 ├── 0-docker/                    # Dockerfile (OpenSSL 3.4 + oqsprovider)
-├── Launcherv3_pq_mlkem.sh       # Launcher for Study 1 (ML-KEM)
-├── Launcherv3_pq_hqc.sh         # Launcher for Study 2 (HQC)
-├── 5- pq-signatures/          # Study 1: ML-KEM × ML-DSA
-│   ├── TLS/csv/                 # Raw TLS data (500 runs per CSV)
-│   ├── QUIC/csv/                # Raw QUIC data
-│   ├── scripts/                 # Python analysis scripts
-│   └── plots/                   # Generated figures
-|   └── Analysis/                # outputs
-└── 6- hqc/            # Study 2: HQC × ML-DSA (same structure)
+├── Launcherv3_pq_mlkem.sh       # Lanceur pour l'Étude 1 (ML-KEM)
+├── Launcherv3_pq_hqc.sh         # Lanceur pour l'Étude 2 (HQC)
+├── 5- pq-signatures/          # Étude 1 : ML-KEM × ML-DSA
+│   ├── TLS/csv/                 # Données TLS brutes (500 exécutions par CSV)
+│   ├── QUIC/csv/                # Données QUIC brutes
+│   ├── scripts/                 # Scripts d'analyse Python
+│   └── plots/                   # Figures générées
+|   └── Analysis/                # Sorties
+└── 6- hqc/            # Étude 2 : HQC × ML-DSA (même structure)
 ```
 
 ---
 
-## Run Experiments
+## Lancer les Expériences
 
-### Study 1: ML-KEM × ML-DSA
+### Étude 1 : ML-KEM × ML-DSA
 
 ```bash
 cd 5- pq-signatures
 
-# Ideal conditions
+# Conditions idéales
 ../Launcherv3_pq_mlkem.sh tls single nocapture none 0 0
 ../Launcherv3_pq_mlkem.sh quic single nocapture none 0 0
 
-# Local YDE (35 ms, 2% loss)
+# YDE Local (35 ms, 2% perte)
 ../Launcherv3_pq_mlkem.sh tls single nocapture simple 2 35
 ../Launcherv3_pq_mlkem.sh quic single nocapture simple 2 35
 
-# Backbone (200 ms, 4% loss)
+# Backbone (200 ms, 4% perte)
 ../Launcherv3_pq_mlkem.sh tls single nocapture simple 4 200
 ../Launcherv3_pq_mlkem.sh quic single nocapture simple 4 200
 
-# Gilbert-Elliott (burst loss)
-../Launcherv3_pq_mlkem.sh tls single nocapture stable 0 0   # stable model
-../Launcherv3_pq_mlkem.sh tls single nocapture unstable 0 0 # unstable model
+# Gilbert-Elliott (pertes en rafales)
+../Launcherv3_pq_mlkem.sh tls single nocapture stable 0 0   # modèle stable
+../Launcherv3_pq_mlkem.sh tls single nocapture unstable 0 0 # modèle instable
 
-../Launcherv3_pq_mlkem.sh quic single nocapture stable 0 0   # stable model
-../Launcherv3_pq_mlkem.sh quic single nocapture unstable 0 0 # unstable model
+../Launcherv3_pq_mlkem.sh quic single nocapture stable 0 0   # modèle stable
+../Launcherv3_pq_mlkem.sh quic single nocapture unstable 0 0 # modèle instable
 ```
 
-### Study 2: HQC × ML-DSA
+### Étude 2 : HQC × ML-DSA
 
 ```bash
 cd 6- hqc
@@ -87,18 +87,18 @@ cd 6- hqc
 
 ---
 
-## Network Scenarios
+## Scénarios Réseau
 
-| Scenario | RTT | Loss | Command |
+| Scénario | RTT | Perte | Commande |
 |----------|-----|------|---------|
-| **Ideal** | 0 ms | 0% | `none 0 0` |
-| **Local YDE** | 35 ms | 2% | `simple 2 35` |
+| **Idéal** | 0 ms | 0% | `none 0 0` |
+| **YDE Local** | 35 ms | 2% | `simple 2 35` |
 | **Backbone** | 200 ms | 4% | `simple 4 200` |
-| **Degraded** | 200 ms | 10% | `simple 10 200` |
+| **Dégradé** | 200 ms | 10% | `simple 10 200` |
 | **GE Stable** | — | — | `stable 0 0` |
-| **GE Unstable** | — | — | `unstable 0 0` |
+| **GE Instable** | — | — | `unstable 0 0` |
 
-*Calibrated from real measurements at ENSP Yaoundé via Orange Cameroon (April 2026).*
+*Calibré à partir de mesures réelles à l'ENSP Yaoundé via Orange Cameroun (avril 2026).*
 
 ---
 

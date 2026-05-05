@@ -35,7 +35,7 @@ if [ -z "$MUTUAL" ]; then
      MUTUAL="true"
 fi
 
-INTERFAZ="lo"
+INTERFAZ="eth0"
 
 echo "Applying netem rules to $INTERFAZ..."
 tc qdisc add dev "$INTERFAZ" root netem delay $TC_DELAY loss $TC_LOSS

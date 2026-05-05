@@ -218,7 +218,7 @@ RUN cp $INSTALLDIR/ssl/openssl.cnf $(openssl version -m | cut -d '"' -f2) && \
 
 
 # Copy local files into the machine
-COPY scripts/*.sh ${INSTALLDIR}/bin
+COPY scripts/*.sh ${INSTALLDIR}/bin/
 RUN chmod 755 ${INSTALLDIR}/bin/*.sh
 
 WORKDIR ${INSTALLDIR}/bin

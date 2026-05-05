@@ -12,12 +12,12 @@ except ImportError:
 
 SIG_PAIRS = [("ed25519","mldsa44",1),("secp384r1","mldsa65",3),("secp521r1","mldsa87",5)]
 
-KEMS_MLKEM = {1:["P-256","x25519","mlkem512","p256_mlkem512"],
-              3:["P-384","x448","mlkem768","p384_mlkem768"],
-              5:["P-521","mlkem1024","p521_mlkem1024"]}
+KEMS_MLKEM = {1:["P-256","x25519","p256_mlkem512","x25519_mlkem512","mlkem512"],
+              3:["P-384","x448","p384_mlkem768","x448_mlkem768","mlkem768"],
+              5:["P-521","p521_mlkem1024","mlkem1024"]}
 
-KEMS_HQC   = {1:["P-256","x25519","hqc128","p256_hqc128"],
-              3:["P-384","x448","hqc192","p384_hqc192"],
+KEMS_HQC   = {1:["P-256","x25519","hqc128","p256_hqc128","x25519_hqc128"],
+              3:["P-384","x448","hqc192","p384_hqc192","x448_hqc192"],
               5:["P-521","hqc256","p521_hqc256"]}
 
 def mw(a,b):
@@ -43,8 +43,8 @@ def load_all(data_dir, kems_repr):
         "ideal":           lambda s,p: f"{s}_{p.lower()}_ideal.csv",
         "africa_local":    lambda s,p: f"{s}_{p.lower()}_africa_local.csv",
         "africa_degraded": lambda s,p: f"{s}_{p.lower()}_africa_degraded.csv",
-        "ge_stable":       lambda s,p: os.path.join("ge", f"{s}_{p.lower()}_ge_stable.csv"),
-        "ge_unstable":     lambda s,p: os.path.join("ge", f"{s}_{p.lower()}_ge_unstable.csv"),
+        "ge_stable":       lambda s,p: f"{s}_{p.lower()}_ge_stable.csv",
+        "ge_unstable":     lambda s,p: f"{s}_{p.lower()}_ge_unstable.csv",
     }
     for proto in ["TLS","QUIC"]:
         for sig in sigs:

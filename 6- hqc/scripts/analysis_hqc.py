@@ -3,17 +3,10 @@
 analysis_hqc.py
 ===============
 Analyse comparative : HQC vs ML-KEM vs classiques
-dans TLS et QUIC — conditions idéales.
+dans TLS et QUIC — conditions idéales ET scénarios africains.
 
 Usage:
     python3 analysis_hqc.py --data-dir <chemin_vers_6-hqc>
-
-Structure attendue:
-    <data-dir>/TLS/csv/ed25519_tls_hqc.csv
-    <data-dir>/TLS/csv/mldsa44_tls_hqc.csv
-    ...
-    <data-dir>/QUIC/csv/ed25519_quic_hqc.csv
-    ...
 """
 
 import os
@@ -21,7 +14,7 @@ import sys
 import argparse
 import numpy as np
 import pandas as pd
-from scipy.stats import mannwhitneyu, shapiro, levene
+from scipy.stats import mannwhitneyu
 from itertools import combinations
 
 try:
@@ -35,11 +28,11 @@ except ImportError:
             lines.append("  ".join(str(r).ljust(w) for r, w in zip(row, widths)))
         return "\n".join(lines)
 
-# ── Configuration ─────────────────────────────────────────────────────────────
+# ── Configuration ────────────────────────────────────────────────────────
 
 SIG_LEVEL = {
-    "ed25519":   1, "secp384r1": 3, "secp521r1": 5,
-    "mldsa44":   1, "mldsa65":   3, "mldsa87":   5,
+    "ed25519": 1, "secp384r1": 3, "secp521r1": 5,
+    "mldsa44": 1, "mldsa65": 3, "mldsa87": 5,
 }
 
 SIG_PAIRS = [
@@ -48,13 +41,13 @@ SIG_PAIRS = [
     ("secp521r1", "mldsa87",  5),
 ]
 
-# KEMs présents dans les CSV HQC
+# KEMs HQC
 KEMS_L1 = ["P-256", "x25519", "hqc128", "p256_hqc128", "x25519_hqc128"]
 KEMS_L3 = ["P-384", "x448",   "hqc192", "p384_hqc192", "x448_hqc192"]
 KEMS_L5 = ["P-521", "hqc256", "p521_hqc256"]
 KEMS_BY_LEVEL = {1: KEMS_L1, 3: KEMS_L3, 5: KEMS_L5}
 
-# KEMs ML-KEM de référence (Phase 5) pour comparaison HQC vs ML-KEM
+# KEMs ML-KEM de référence
 MLKEM_REF = {
     "hqc128":      "mlkem512",
     "p256_hqc128": "p256_mlkem512",
@@ -76,28 +69,47 @@ KEM_TYPE = {
     "p521_hqc256": "HQC hybride",
 }
 
-# ── Chargement ────────────────────────────────────────────────────────────────
+# ── Chargement des CSVs par scénario ──────────────────────────────────────
 
-def load_csv(data_dir, sig, proto):
-    path = os.path.join(data_dir, proto.upper(), "csv",
-                        f"{sig}_{proto.lower()}_hqc.csv")
-    if not os.path.isfile(path):
-        return None
-    return pd.read_csv(path)
-
-def load_all(data_dir):
-    data = {}
+def find_csv_files(data_dir):
+    """Trouve tous les fichiers CSV par scénario."""
+    csv_files = {}
     for proto in ["TLS", "QUIC"]:
-        data[proto] = {}
-        for sig in SIG_LEVEL:
-            df = load_csv(data_dir, sig, proto)
-            if df is None:
+        csv_dir = os.path.join(data_dir, proto, "csv")
+        if not os.path.isdir(csv_dir):
+            continue
+        csv_files[proto] = {}
+        for fname in os.listdir(csv_dir):
+            if not fname.endswith('.csv'):
                 continue
+            # Parser le nom: sig_proto_scenario.csv
+            # ex: ed25519_tls_ideal.csv, mldsa44_quic_africa_local.csv
+            parts = fname.replace('.csv', '').split('_')
+            if len(parts) < 3:
+                continue
+            sig = parts[0]
+            scenario = '_'.join(parts[2:])  # ideal, africa_local, etc.
+            if sig not in csv_files[proto]:
+                csv_files[proto][sig] = {}
+            csv_files[proto][sig][scenario] = os.path.join(csv_dir, fname)
+    return csv_files
+
+def load_all_scenarios(data_dir):
+    """Charge toutes les données par scénario."""
+    csv_files = find_csv_files(data_dir)
+    data = {}
+    
+    for proto in csv_files:
+        data[proto] = {}
+        for sig in csv_files[proto]:
             data[proto][sig] = {}
-            for kem in df.columns:
-                arr = df[kem].dropna().values.astype(float)
-                if len(arr) > 0:
-                    data[proto][sig][kem] = arr
+            for scenario, path in csv_files[proto][sig].items():
+                df = pd.read_csv(path)
+                data[proto][sig][scenario] = {}
+                for kem in df.columns:
+                    arr = df[kem].dropna().values.astype(float)
+                    if len(arr) > 0:
+                        data[proto][sig][scenario][kem] = arr
     return data
 
 def p_fmt(p):
@@ -112,7 +124,7 @@ def mw(a, b):
     except:
         return float("nan")
 
-# ── Section 1 : Statistiques descriptives ────────────────────────────────────
+# ── Section 1 : Statistiques descriptives (idéal) ─────────────────────────
 
 def section1_descriptive(data):
     print(f"\n{'='*70}")
@@ -128,12 +140,14 @@ def section1_descriptive(data):
             print(f"  {proto} — Niveau L{lvl}")
             print(f"{'─'*60}")
             for sig in sigs_lvl:
+                if 'ideal' not in data[proto][sig]:
+                    continue
                 kems = KEMS_BY_LEVEL[lvl]
                 rows = []
                 for kem in kems:
-                    if kem not in data[proto][sig]:
+                    if kem not in data[proto][sig]['ideal']:
                         continue
-                    arr = data[proto][sig][kem]
+                    arr = data[proto][sig]['ideal'][kem]
                     rows.append([
                         kem,
                         KEM_TYPE.get(kem, "?"),
@@ -148,14 +162,13 @@ def section1_descriptive(data):
                     headers=["KEM", "Type", "Moyenne", "Std", "Médiane", "Min", "Max"],
                     tablefmt="github", floatfmt=".2f"))
 
-# ── Section 2 : HQC vs Classiques ────────────────────────────────────────────
+# ── Section 2 : HQC vs Classiques (idéal) ──────────────────────────────
 
 def section2_hqc_vs_classique(data):
     print(f"\n{'='*70}")
     print("SECTION 2 — HQC vs CLASSIQUES (surcoût PQ)")
     print(f"{'='*70}")
     print("Δ% = (HQC − Classique) / Classique × 100")
-    print("Classique de référence : P-256 (L1), P-384 (L3), P-521 (L5)")
 
     ref_classique = {1: "P-256", 3: "P-384", 5: "P-521"}
     hqc_purs = {1: "hqc128", 3: "hqc192", 5: "hqc256"}
@@ -168,10 +181,14 @@ def section2_hqc_vs_classique(data):
             ref_kem = ref_classique[lvl]
             hqc_kem = hqc_purs[lvl]
             for sig in sigs:
-                if ref_kem not in data[proto][sig]: continue
-                if hqc_kem not in data[proto][sig]: continue
-                ref_arr = data[proto][sig][ref_kem]
-                hqc_arr = data[proto][sig][hqc_kem]
+                if 'ideal' not in data[proto][sig]:
+                    continue
+                if ref_kem not in data[proto][sig]['ideal']:
+                    continue
+                if hqc_kem not in data[proto][sig]['ideal']:
+                    continue
+                ref_arr = data[proto][sig]['ideal'][ref_kem]
+                hqc_arr = data[proto][sig]['ideal'][hqc_kem]
                 delta = (np.mean(hqc_arr) - np.mean(ref_arr)) / np.mean(ref_arr) * 100
                 p = mw(ref_arr, hqc_arr)
                 rows.append([
@@ -184,7 +201,7 @@ def section2_hqc_vs_classique(data):
                      "HQC pur", "Moy.(ms)", "Δ%", "p-val (MW)"],
             tablefmt="github"))
 
-# ── Section 3 : HQC pur vs ML-KEM pur ────────────────────────────────────────
+# ── Section 3 : HQC pur vs ML-KEM pur (idéal) ────────────────────────
 
 def section3_hqc_vs_mlkem(data, mlkem_dir):
     print(f"\n{'='*70}")
@@ -195,7 +212,7 @@ def section3_hqc_vs_mlkem(data, mlkem_dir):
         print("  ⚠ Répertoire ML-KEM non fourni (--mlkem-dir). Section ignorée.")
         return
 
-    # Charger données ML-KEM Phase 5
+    # Charger données ML-KEM
     mlkem_data = {}
     for proto in ["TLS", "QUIC"]:
         mlkem_data[proto] = {}
@@ -209,9 +226,9 @@ def section3_hqc_vs_mlkem(data, mlkem_dir):
                                        for col in df.columns}
 
     pairs = [
-        ("hqc128", "mlkem512",    1, "ed25519"),
-        ("hqc192", "mlkem768",    3, "secp384r1"),
-        ("hqc256", "mlkem1024",   5, "secp521r1"),
+        ("hqc128",      "mlkem512",    1, "ed25519"),
+        ("hqc192",      "mlkem768",    3, "secp384r1"),
+        ("hqc256",      "mlkem1024",   5, "secp521r1"),
     ]
 
     for proto in ["TLS", "QUIC"]:
@@ -219,11 +236,12 @@ def section3_hqc_vs_mlkem(data, mlkem_dir):
         rows = []
         for hqc_kem, mlkem_kem, lvl, sig in pairs:
             if sig not in data.get(proto, {}): continue
-            if hqc_kem not in data[proto][sig]: continue
+            if 'ideal' not in data[proto][sig]: continue
+            if hqc_kem not in data[proto][sig]['ideal']: continue
             if sig not in mlkem_data.get(proto, {}): continue
             if mlkem_kem not in mlkem_data[proto][sig]: continue
 
-            hqc_arr   = data[proto][sig][hqc_kem]
+            hqc_arr   = data[proto][sig]['ideal'][hqc_kem]
             mlkem_arr = mlkem_data[proto][sig][mlkem_kem]
             delta = (np.mean(hqc_arr) - np.mean(mlkem_arr)) / np.mean(mlkem_arr) * 100
             p = mw(hqc_arr, mlkem_arr)
@@ -239,7 +257,7 @@ def section3_hqc_vs_mlkem(data, mlkem_dir):
                      "ML-KEM", "Moy.(ms)", "Δ%", "p-val", "Gagnant"],
             tablefmt="github"))
 
-# ── Section 4 : Impact de la signature (classique vs ML-DSA) sur HQC ─────────
+# ── Section 4 : Impact de la signature sur HQC (idéal) ───────────────
 
 def section4_sig_impact_on_hqc(data):
     print(f"\n{'='*70}")
@@ -260,11 +278,13 @@ def section4_sig_impact_on_hqc(data):
         for sig_classic, sig_pq, lvl in SIG_PAIRS:
             if sig_classic not in data.get(proto, {}): continue
             if sig_pq not in data.get(proto, {}): continue
+            if 'ideal' not in data[proto][sig_classic]: continue
+            if 'ideal' not in data[proto][sig_pq]: continue
             for kem in hqc_kems[lvl]:
-                if kem not in data[proto][sig_classic]: continue
-                if kem not in data[proto][sig_pq]: continue
-                classic_arr = data[proto][sig_classic][kem]
-                pq_arr      = data[proto][sig_pq][kem]
+                if kem not in data[proto][sig_classic]['ideal']: continue
+                if kem not in data[proto][sig_pq]['ideal']: continue
+                classic_arr = data[proto][sig_classic]['ideal'][kem]
+                pq_arr      = data[proto][sig_pq]['ideal'][kem]
                 delta = (np.mean(pq_arr) - np.mean(classic_arr)) / np.mean(classic_arr) * 100
                 p = mw(classic_arr, pq_arr)
                 rows.append([
@@ -280,7 +300,7 @@ def section4_sig_impact_on_hqc(data):
                      "Δ%", "p-val (MW)"],
             tablefmt="github"))
 
-# ── Section 5 : TLS vs QUIC pour chaque KEM HQC ──────────────────────────────
+# ── Section 5 : TLS vs QUIC pour chaque KEM HQC (idéal) ───────────
 
 def section5_tls_vs_quic(data):
     print(f"\n{'='*70}")
@@ -294,17 +314,18 @@ def section5_tls_vs_quic(data):
 
     for sig in ["ed25519", "secp384r1", "secp521r1", "mldsa44", "mldsa65", "mldsa87"]:
         lvl = SIG_LEVEL[sig]
-        kems = KEMS_BY_LEVEL[lvl]
         if sig not in data.get("TLS", {}): continue
         if sig not in data.get("QUIC", {}): continue
+        if 'ideal' not in data["TLS"][sig]: continue
+        if 'ideal' not in data["QUIC"][sig]: continue
 
         print(f"\n  Signature : {sig} (L{lvl})")
         rows = []
-        for kem in kems:
-            if kem not in data["TLS"][sig]: continue
-            if kem not in data["QUIC"][sig]: continue
-            tls_arr  = data["TLS"][sig][kem]
-            quic_arr = data["QUIC"][sig][kem]
+        for kem in KEMS_BY_LEVEL[lvl]:
+            if kem not in data["TLS"][sig]['ideal']: continue
+            if kem not in data["QUIC"][sig]['ideal']: continue
+            tls_arr  = data["TLS"][sig]['ideal'][kem]
+            quic_arr = data["QUIC"][sig]['ideal'][kem]
             delta = (np.mean(tls_arr) - np.mean(quic_arr)) / np.mean(quic_arr) * 100
             p = mw(tls_arr, quic_arr)
             winner = "QUIC" if np.mean(quic_arr) < np.mean(tls_arr) else "TLS"
@@ -319,7 +340,7 @@ def section5_tls_vs_quic(data):
                      "Δ%", "p-val (MW)", "Gagnant"],
             tablefmt="github"))
 
-# ── Section 6 : Synthèse — Classement des KEMs HQC ───────────────────────────
+# ── Section 6 : Classement global des KEMs HQC (idéal) ─────────────
 
 def section6_ranking(data):
     print(f"\n{'='*70}")
@@ -333,15 +354,15 @@ def section6_ranking(data):
             sig_map = {1: "ed25519", 3: "secp384r1", 5: "secp521r1"}
             sig = sig_map[lvl]
             if sig not in data.get(proto, {}): continue
+            if 'ideal' not in data[proto][sig]: continue
             for kem in KEMS_BY_LEVEL[lvl]:
-                if kem not in data[proto][sig]: continue
-                arr = data[proto][sig][kem]
+                if kem not in data[proto][sig]['ideal']: continue
+                arr = data[proto][sig]['ideal'][kem]
                 rows.append((np.mean(arr), f"L{lvl}", kem,
                               KEM_TYPE.get(kem, "?"),
                               f"{np.mean(arr):.2f}",
                               f"{np.median(arr):.2f}",
                               f"{np.std(arr):.2f}"))
-
         rows.sort(key=lambda x: x[0])
         print(tabulate(
             [[i+1] + list(r[1:]) for i, r in enumerate(rows)],
@@ -349,7 +370,7 @@ def section6_ranking(data):
                      "Moyenne (ms)", "Médiane (ms)", "Std (ms)"],
             tablefmt="github"))
 
-# ── Main ──────────────────────────────────────────────────────────────────────
+# ── Main ─────────────────────────────────────────────────────────────────
 
 def main():
     parser = argparse.ArgumentParser(description="Analyse HQC vs ML-KEM vs Classiques")
@@ -369,15 +390,19 @@ def main():
     print(f"Données : {args.data_dir}")
     print(f"{'='*70}")
 
-    data = load_all(args.data_dir)
+    data = load_all_scenarios(args.data_dir)
 
     # Vérification
-    loaded = [(p, s) for p in data for s in data[p]]
+    loaded = []
+    for proto in data:
+        for sig in data[proto]:
+            for scenario in data[proto][sig]:
+                n = len(list(data[proto][sig][scenario].values())[0]) if data[proto][sig][scenario] else 0
+                loaded.append((proto, sig, scenario, n))
+    
     print(f"\n✅ Données chargées : {len(loaded)} fichiers CSV")
-    for proto, sig in sorted(loaded):
-        kems = list(data[proto][sig].keys())
-        n = len(data[proto][sig][kems[0]]) if kems else 0
-        print(f"   {proto:4s} | {sig:12s} | {len(kems)} KEMs | {n} runs chacun")
+    for proto, sig, scenario, n in sorted(loaded):
+        print(f"   {proto:4s} | {scenario:15s} | {sig:12s} | {n} runs")
 
     if 1 in sections: section1_descriptive(data)
     if 2 in sections: section2_hqc_vs_classique(data)

@@ -3,8 +3,24 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Ajouter ~/bin au PATH pour pumba et autres outils utilisateur
+export PATH="$HOME/bin:$PATH"
+
+# Forcer la version de l'API Docker (pumba utilise une ancienne version)
+export DOCKER_API_VERSION="1.44"
+
+# Vérifier que Pumba est installé
+if ! command -v pumba &>/dev/null; then
+    echo "ERROR: pumba not found in PATH."
+    echo "Install with:"
+    echo "  mkdir -p ~/bin"
+    echo "  wget -q https://github.com/alexei-led/pumba/releases/download/0.9.0/pumba_linux_amd64 -O ~/bin/pumba"
+    echo "  chmod +x ~/bin/pumba"
+    exit 1
+fi
+
 ###############################################################################
-#  COMMAND LINE PARAMETERS
+#  PARAMÈTRES DE LIGNE DE COMMANDE
 #
 #  Usage: ./Launcher.sh [tls|quic] [mutual|single] [capture|captureKey|nocapture] [none|simple|stable|unstable] [loss-percent] [delay-ms]
 ###############################################################################
@@ -23,44 +39,44 @@ MUTUAL_AUTHENTICATION=false
 IMAGE=uma-tls-quic-pq-34
 os=""
 ###############################################################################
-#  Input Validation
+#  Validation des entrées
 ###############################################################################
 
-# 1) Protocol
+# 1) Protocole
 if [[ "$PROTOCOL" != "tls" && "$PROTOCOL" != "quic" ]]; then
     echo "$USAGE"
     exit 1
 fi
 
-# 2) Mutual authentication mode
+# 2) Mode d'authentification mutuelle
 if [[ "$AUTH_MODE" != "mutual" && "$AUTH_MODE" != "single" ]]; then
     echo "Invalid authentication mode: must be 'mutual' or 'single'."
     echo "$USAGE"
     exit 1
 fi
 
-# 3) Packet capture mode
+# 3) Mode de capture de paquets
 if [[ "$CAPTURE_MODE" != "capture" && "$CAPTURE_MODE" != "captureKey" && "$CAPTURE_MODE" != "nocapture" ]]; then
     echo "Invalid capture mode: must be 'capture', 'captureKey', or 'nocapture'."
     echo "$USAGE"
     exit 1
 fi
 
-# 4) Network profile
+# 4) Profil réseau
 if [[ "$NETWORK_PROFILE" != "none" && "$NETWORK_PROFILE" != "simple" && "$NETWORK_PROFILE" != "stable" && "$NETWORK_PROFILE" != "unstable" ]]; then
     echo "Invalid network profile: must be 'none', 'simple', 'stable', or 'unstable'."
     echo "$USAGE"
     exit 1
 fi
 
-# 5) Packet loss percentage (0–100)
+# 5) Pourcentage de perte de paquets (0–100)
 if ! [[ "$LOSS_PERC" =~ ^[0-9]+$ ]] || (( LOSS_PERC < 0 || LOSS_PERC > 100 )); then
     echo "Invalid loss-percent: must be an integer between 0 and 100."
     echo "$USAGE"
     exit 1
 fi
 
-# 6) Delay in milliseconds (>= 0)
+# 6) Délai en millisecondes (>= 0)
 if ! [[ "$DELAY_MS" =~ ^[0-9]+$ ]] || (( DELAY_MS < 0 )); then
     echo "Invalid delay-ms: must be a non-negative integer."
     echo "$USAGE"
@@ -97,31 +113,31 @@ fi
  KEMS_L3=("P-384" "x448" "p384_mlkem768" "x448_mlkem768" "mlkem768")
  KEMS_L5=("P-521" "p521_mlkem1024" "mlkem1024")
 
-# Recoger el parámetro de línea de comandos
+# Récupérer le paramètre de ligne de commande
  USE_TLS=$([[ "$PROTOCOL" == "tls" ]] && echo true || echo false)
- # Perfiles GE-model (valores en %)
+ # Profils GE-model (valeurs en %)
 STABLE_GEMODEL=(10 50 70 10)    # pg10 pb50 h70 k10
 UNSTABLE_GEMODEL=(20 40 90 20)  # pg20 pb40 h90 k20
 
 
 echo "*************************************"
-echo "Parameters valid. Starting with:"
-echo "  Protocol:        $PROTOCOL"
-echo "  Auth Mode:       $AUTH_MODE"
-echo "  Capture Mode:    $CAPTURE_MODE"
-echo "  Network Profile: $NETWORK_PROFILE"
-echo "  Loss %:          $LOSS_PERC"
-echo "  Delay (ms):      $DELAY_MS"
-echo "  Executions:      $NUM_RUNS"
+echo "Paramètres valides. Démarrage avec:"
+echo "  Protocole:       $PROTOCOL"
+echo "  Mode d'Auth:     $AUTH_MODE"
+echo "  Mode Capture:    $CAPTURE_MODE"
+echo "  Profil Réseau:   $NETWORK_PROFILE"
+echo "  Perte %:         $LOSS_PERC"
+echo "  Délai (ms):      $DELAY_MS"
+echo "  Exécutions:      $NUM_RUNS"
 
-echo "  Signature:       ${SUPPORTED_SIG_ALGS[*]}"
-echo "  KEMS Level 1:    ${KEMS_L1[*]}"
-echo "  KEMS Level 3:    ${KEMS_L3[*]}"
-echo "  KEMS Level 5:    ${KEMS_L5[*]}"
+echo "  Signatures:      ${SUPPORTED_SIG_ALGS[*]}"
+echo "  KEMS Niveau 1:   ${KEMS_L1[*]}"
+echo "  KEMS Niveau 3:   ${KEMS_L3[*]}"
+echo "  KEMS Niveau 5:   ${KEMS_L5[*]}"
 echo "*************************************"
 
 ###############################################################################
-#  Function: detect_platform
+#  Fonction: detect_platform
 #    
 ###############################################################################
 
@@ -129,102 +145,102 @@ detect_platform() {
     os="$(uname -s)"
     case "$os" in
         Linux)
-            echo "Runnig on Linux" ;;
+            echo "Exécution sur Linux" ;;
         Darwin)
-            echo "Runnig on macOS" ;;
+            echo "Exécution sur macOS" ;;
         *)
-            echo "Runnig on: $os" ;;
+            echo "Exécution sur: $os" ;;
     esac
 }
 
 ###############################################################################
-#  Function: launch_edgeshark
+#  Fonction: launch_edgeshark
 #    
 ###############################################################################
 launch_edgeshark() {
     # 1) Variables
     URL="https://github.com/siemens/edgeshark/raw/main/deployments/wget/docker-compose-localhost.yaml"
-    COMPOSE_FILE="./docker-compose-localhost.yaml"  # ruta fija
+    COMPOSE_FILE="./docker-compose-localhost.yaml"  # chemin fixe
 
-    # 2) Descargar (si ha cambiado) el fichero de Compose
+    # 2) Télécharger (s'il a changé) le fichier Compose
     mkdir -p "$(dirname "$COMPOSE_FILE")"
     wget -q --no-cache -O "$COMPOSE_FILE" "$URL"
 
-    # 3) Comprobar si hay contenedores levantados
-    #    --quiet -q return  IDs; if it is empty, there is no runnig container
+    # 3) Vérifier si des conteneurs sont en cours d'exécution
+    #    --quiet -q retourne les IDs; s'il est vide, aucun conteneur en cours
     if [ -z "$(docker compose -f "$COMPOSE_FILE" ps -q)" ]; then
-        echo "$(date '+%F %T') → No active containers. Running stack..." 
+        echo "$(date '+%F %T') → Aucun conteneur actif. Démarrage de la pile..." 
         docker compose -f "$COMPOSE_FILE" up -d 
     else
-        echo "$(date '+%F %T') → It is runnig. Nothing to do." 
+        echo "$(date '+%F %T') → C'est en cours d'exécution. Rien à faire." 
     fi
 }
 ###############################################################################
-#  Function: lauch_Wireshark
+#  Fonction: lauch_Wireshark
 #    
 ###############################################################################
 
 lauch_Wireshark_mac(){
 
      if [ -d "/Applications/Wireshark.app" ]; then
-                    echo "Wireshark is installed, perfect!!!"
+                    echo "Wireshark est installé, parfait!!!"
 
                     if ps aux | grep -i wireshark | grep -v grep > /dev/null; then         
-                        echo "Wireshark is running."
-                        # Espera a que el usuario esté listo
-                        read -n 1 -s -r -p "Please save Wireshark data to run another experiment..."
+                        echo "Wireshark est en cours d'exécution."
+                        # Attendre que l'utilisateur soit prêt
+                        read -n 1 -s -r -p "Veuillez sauvegarder les données Wireshark pour exécuter une autre expérience..."
                         echo ""
-                        echo "Running now ... "
+                        echo "Démarrage maintenant ... "
                         open -a Wireshark
 
                     else
-                        echo "Wireshark is NOT running. Running now ... "
+                        echo "Wireshark n'est PAS en cours d'exécution. Démarrage maintenant ... "
                         open -a Wireshark
                     fi 
             else
-                echo "Wireshark is not installed in /Applications."
+                echo "Wireshark n'est pas installé dans /Applications."
                 exit 1
             fi
 
-            # Espera a que el usuario esté listo
-            read -n 1 -s -r -p "Configure Wireshark and press any key when you are ready to continue..."
+            # Attendre que l'utilisateur soit prêt
+            read -n 1 -s -r -p "Configurez Wireshark et appuyez sur une touche lorsque vous êtes prêt à continuer..."
             echo ""
 }
 
 ###############################################################################
-#  Function: lauch_Wireshark
+#  Fonction: lauch_Wireshark
 #    
 ###############################################################################
 
 launch_wireshark_linux() {
-    # Check if the 'wireshark' command is available
+    # Vérifier si la commande 'wireshark' est disponible
     if command -v wireshark >/dev/null 2>&1; then
-        echo "Wireshark is installed, perfect!!!"
+        echo "Wireshark est installé, parfait!!!"
 
-        # Check if Wireshark is already running (as the current user)
+        # Vérifier si Wireshark est déjà en cours d'exécution (en tant qu'utilisateur courant)
         if pgrep -u "$USER" -x wireshark >/dev/null 2>&1; then
-            echo "Wireshark is already running."
+            echo "Wireshark est déjà en cours d'exécution."
         else
-            echo "Wireshark is NOT running. Starting now..."
-            # Launch Wireshark in the background
+            echo "Wireshark n'est PAS en cours d'exécution. Démarrage maintenant..."
+            # Lancer Wireshark en arrière-plan
             wireshark 
-            # Give it a moment to start
+            # Laisser un moment pour démarrer
             sleep 1
         fi
 
-        # Wait for the user to save or inspect captures before proceeding
-        read -n 1 -s -r -p "Please save Wireshark data to run another experiment, then press any key to continue..."
+        # Attendre que l'utilisateur sauvegarde ou inspecte les captures avant de continuer
+        read -n 1 -s -r -p "Veuillez sauvegarder les données Wireshark pour exécuter une autre expérience, puis appuyez sur une touche pour continuer..."
         echo ""
-        read -n 1 -s -r -p "Configure Wireshark and press any key when you are ready to continue..."
+        read -n 1 -s -r -p "Configurez Wireshark et appuyez sur une touche lorsque vous êtes prêt à continuer..."
         echo ""
 
     else
-        echo "Wireshark is not installed. Please install it (e.g. Ubuntu/Debian: sudo apt install wireshark) and try again."
+        echo "Wireshark n'est pas installé. Veuillez l'installer (par ex. Ubuntu/Debian: sudo apt install wireshark) et réessayer."
         exit 1
     fi
 }
 ###############################################################################
-#  Function: cleaning
+#  Fonction: cleaning
 #    
 ###############################################################################
 
@@ -245,23 +261,23 @@ cleaning
 
 echo ""
 echo "*************************************"
-echo "***NETWORK AND VOLUMEN **************"
+echo "***RÉSEAU ET VOLUME *****************"
 echo "*************************************"
 
-# Crear red si no existe
+# Créer le réseau s'il n'existe pas
 if ! docker network inspect localNet >/dev/null 2>&1; then
     docker network create localNet
-    echo "✅ Red localNet created."
+    echo "✅ Réseau localNet créé."
 else
-    echo "ℹ️  Red localNet already exists; it won't be created."
+    echo "ℹ️  Le réseau localNet existe déjà; il ne sera pas créé."
 fi
 
-# Crear volumen si no existe
+# Créer le volume s'il n'existe pas
 if ! docker volume inspect cert >/dev/null 2>&1; then
     docker volume create cert
-    echo "✅ Volumen cert created."
+    echo "✅ Volume cert créé."
 else
-    echo "ℹ️  Volumen cert already exists; it won't be created."
+    echo "ℹ️  Le volume cert existe déjà; il ne sera pas créé."
 fi
 
 echo "*************************************"
@@ -270,17 +286,17 @@ echo "*************************************"
 
 if [[ "$CAPTURE_MODE" == "capture" || "$CAPTURE_MODE" == "captureKey" ]]; then
     echo ""
-    echo "Launching edgeshark"
+    echo "Lancement d'edgeshark"
     launch_edgeshark
  fi   
 
-# Lista de firmas y sus KEMs
+# Liste des signatures et leurs KEMs
 SIG_ALGS=("${SUPPORTED_SIG_ALGS[@]}")
 
 
 for SIG_ALG in "${SIG_ALGS[@]}"; do
     echo ""
-    echo " ==> Executing for SIG_ALG: $SIG_ALG"
+    echo " ==> Exécution pour SIG_ALG: $SIG_ALG"
 
     # ── Mapping signature → niveau KEM ────────────────────────────────────
     # Classiques
@@ -300,7 +316,7 @@ for SIG_ALG in "${SIG_ALGS[@]}"; do
     fi
 
     echo ""
-    echo " ==> Creating Certs and Keys"
+    echo " ==> Création des certificats et clés"
     docker run --rm -v cert:/cert -e CERT_PATH=/cert/ -e SIG_ALG=$SIG_ALG -i "$IMAGE" doCert.sh
 
     
@@ -312,7 +328,7 @@ for SIG_ALG in "${SIG_ALGS[@]}"; do
 
         
             echo ""
-            echo "    Executing docker Server..."
+            echo "    Exécution du serveur Docker..."
 
             docker rm -f $OQS_SERVER $OQS_CLIENT 2>/dev/null
 
@@ -334,8 +350,6 @@ for SIG_ALG in "${SIG_ALGS[@]}"; do
               --network localNet  \
               -v cert:/cert   \
               -v "$SSL_DIR":/sslkeys \
-              -e TC_DELAY=0ms  \
-              -e TC_LOSS=0% \
               -e CERT_PATH=/cert/ \
               -e KEM_ALG=$KEM  \
               -e SIG_ALG=$SIG_ALG \
@@ -344,16 +358,19 @@ for SIG_ALG in "${SIG_ALGS[@]}"; do
              $( [ "$PROTOCOL" = "tls" ] && [ "$CAPTURE_MODE" = "captureKey" ] && echo "-e SSL_DIR=/sslkeys" ) \
               -d $IMAGE perftestServerTlsQuic.sh
            
-            sleep 3    
+             sleep 10    
 
-            echo "    Buscando IP.. "
+            echo "    Recherche de l'IP.. "
             IP=$(docker inspect -f '{{range.NetworkSettings.Networks}}{{.IPAddress}}{{end}}' servidor)
             echo "    IP..  $IP"
 
-            
+            # Vérifier que l'interface réseau est bien eth0
+            echo "    Vérification de l'interface réseau..."
+            docker exec servidor ip link show eth0 >/dev/null 2>&1 || echo "    ⚠️ eth0 non trouvé, utilisation de l'interface par défaut"
+
             if [[ "$CAPTURE_MODE" == "capture" || "$CAPTURE_MODE" == "captureKey" ]]; then
                 echo ""
-                echo "Launching Wireshark"
+                echo "Lancement de Wireshark"
 
                 if [[ "$os" == "Darwin" ]]; then
                     lauch_Wireshark_mac
@@ -364,23 +381,31 @@ for SIG_ALG in "${SIG_ALGS[@]}"; do
 
 
             ############################################################################
-            #  NETWORK IMPAIRMENTS (Pumba)
+            #  DÉGRADATIONS RÉSEAU
+            #    - Profil simple   : Pumba (perte fixe + délai fixe)
+            #    - Profil stable/* : Pumba (modèle Gilbert-Elliott)
             ############################################################################
             PUMBA_PIDS_SERVER=()
             case "$NETWORK_PROFILE" in
               simple)
                 if [[ "$LOSS_PERC" != "0" || "$DELAY_MS" != "0" ]]; then
-                  echo "   ↳ Applying tc netem on server: delay=${DELAY_MS}ms loss=${LOSS_PERC}%"
-                  sleep 2
-                  docker exec $OQS_SERVER tc qdisc add dev $NETIF root netem \
-                    delay ${DELAY_MS}ms loss ${LOSS_PERC}% || true
+                  [[ "$LOSS_PERC" != "0" ]] && {
+                    echo "   ↳ Application de Pumba (perte) sur le serveur: ${LOSS_PERC}%"
+                    pumba netem --duration 1h --interface $NETIF \
+                      loss --percent "$LOSS_PERC" "$OQS_SERVER" & PUMBA_PIDS_SERVER+=($!)
+                  }
+                  [[ "$DELAY_MS" != "0" ]] && {
+                    echo "   ↳ Application de Pumba (délai) sur le serveur: ${DELAY_MS} ms"
+                    pumba netem --duration 1h --interface $NETIF \
+                      delay --time "$DELAY_MS" --jitter 0 "$OQS_SERVER" & PUMBA_PIDS_SERVER+=($!)
+                  }
                 fi
                 ;;
               stable|unstable)
                 args=("${STABLE_GEMODEL[@]}")
                 [[ "$NETWORK_PROFILE" == "unstable" ]] && args=("${UNSTABLE_GEMODEL[@]}")
-                echo "   ↳ Applying ${NETWORK_PROFILE} network profile (loss-gemodel pg${args[0]} pb${args[1]} h${args[2]} k${args[3]})"
-                /usr/local/bin/pumba netem --duration 1h --interface $NETIF \
+                echo "   ↳ Application du profil réseau ${NETWORK_PROFILE} (loss-gemodel pg${args[0]} pb${args[1]} h${args[2]} k${args[3]})"
+                pumba netem --duration 1h --interface $NETIF \
                   loss-gemodel --pg "${args[0]}" --pb "${args[1]}" \
                   --one-h "${args[2]}" --one-k "${args[3]}" "$OQS_SERVER" & PUMBA_PIDS_SERVER+=($!)
                 ;;
@@ -388,7 +413,7 @@ for SIG_ALG in "${SIG_ALGS[@]}"; do
            
 
             sleep 2
-            echo "    Executing docker Client... $IP"
+            echo "    Exécution du client Docker... $IP"
 
             if [ "$PROTOCOL" = "quic" ] && [ "$CAPTURE_MODE" = "captureKey" ]; then
                 mkdir -p "$SSL_DIR"
@@ -407,8 +432,6 @@ for SIG_ALG in "${SIG_ALGS[@]}"; do
                 -v cert:/cert \
                 -v "$SSL_DIR":/sslkeys \
                 -e DOCKER_HOST=$IP \
-                -e TC_DELAY=0ms  \
-                -e TC_LOSS=0% \
                 -e CERT_PATH=/cert/ \
                 -e KEM_ALG=$KEM \
                 -e SIG_ALG=$SIG_ALG \
@@ -424,29 +447,30 @@ for SIG_ALG in "${SIG_ALGS[@]}"; do
             echo "     Docker $OQS_CLIENT executed ... "
 
             ############################################################################
-            #  NETWORK IMPAIRMENTS (Pumba) — CLIENT
+            #  DÉGRADATIONS RÉSEAU — CLIENT
+            #    - Profil simple : Pumba (délai uniquement côté client)
             ############################################################################
             PUMBA_PIDS_CLIENT=()
             case "$NETWORK_PROFILE" in
               simple)
                 if [[ "$DELAY_MS" != "0" ]]; then
-                  echo "   ↳ Applying tc netem on client: delay=${DELAY_MS}ms"
-                  docker exec $OQS_CLIENT tc qdisc add dev $NETIF root netem \
-                    delay ${DELAY_MS}ms || true
+                  echo "   ↳ Application de Pumba (délai) sur le client: ${DELAY_MS} ms"
+                  pumba netem --duration 1h --interface $NETIF \
+                    delay --time "$DELAY_MS" --jitter 0 "$OQS_CLIENT" & PUMBA_PIDS_CLIENT+=($!)
                 fi
                 ;;
             esac
 
             echo ""
             echo "**************************"
-            echo "     Executing test  ... "
+            echo "     Exécution du test  ... "
 
             docker exec -it $OQS_CLIENT ./perftestClientTlsQuic.sh
 
-            echo "     Waiting  ... "
+            echo "     Attente  ... "
             sleep 3
 
-         echo "   Shutting down server and impairments..."
+         echo "   Arrêt du serveur et des dégradations..."
         
          docker kill $OQS_SERVER &>/dev/null || true
          docker kill $OQS_CLIENT &>/dev/null || true
@@ -459,4 +483,4 @@ done
 sleep 3
 
 cleaning
-echo "✅  Cleanup complete. Tests finished."
+echo "✅  Nettoyage terminé. Tests finis."

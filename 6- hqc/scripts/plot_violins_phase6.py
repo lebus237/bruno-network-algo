@@ -90,7 +90,7 @@ def plot_violin(csv_file, out_dir, use_iqr=False):
     scenario  = "_".join(parts[proto_idx + 1:])  # ideal / africa_local / ...
 
     # Chargement
-    df = pd.read_csv(csv_file).dropna()
+    df = pd.read_csv(csv_file).dropna(how='all')  # ne supprimer que les lignes entièrement vides
     if df.empty:
         print(f"  ⚠️  Fichier vide : {filename}")
         return
